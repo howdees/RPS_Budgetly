@@ -7,102 +7,207 @@
   <main class="container">
     <div class="page-title">
       <h1>Транзакции</h1>
-      <p>История доходов и расходов</p>
+      <p>История доходов и расходов с поиском, сортировкой и постраничным просмотром</p>
     </div>
 
     <div class="app-shell">
       <div th:replace="~{fragments :: sidebar('transactions')}"></div>
-      <div>
+      <div class="tx-workspace">
         <div th:replace="~{fragments :: flash}"></div>
 
-        <section class="panel" style="margin-bottom:1rem;">
-          <h2>Новая операция</h2>
-          <form class="form" th:action="@{/transactions}" method="post">
+        <section class="panel tx-create">
+          <details>
+            <summary>
+              <span>Новая операция</span>
+              <em>добавить доход или расход</em>
+            </summary>
+            <form class="form" th:action="@{/transactions}" method="post">
+              <div class="grid-2">
+                <div class="field">
+                  <label for="categoryId">Категория</label>
+                  <select id="categoryId" name="categoryId" required>
+                    <option th:each="c : ${categories}" th:value="${c.id}"
+                            th:text="${c.name + ' · ' + (c.type.name() == 'INCOME' ? 'доход' : 'расход')}">Категория</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="amount">Сумма</label>
+                  <input id="amount" name="amount" type="number" step="0.01" min="0.01" required>
+                </div>
+                <div class="field">
+                  <label for="operatedOn">Дата</label>
+                  <input id="operatedOn" name="operatedOn" type="date" th:value="${today}" required>
+                </div>
+                <div class="field">
+                  <label for="comment">Комментарий</label>
+                  <input id="comment" name="comment" type="text" maxlength="200">
+                </div>
+              </div>
+              <div class="field">
+                <label>Теги</label>
+                <div class="chip-set">
+                  <label class="chip" th:each="tagItem : ${tags}">
+                    <input type="checkbox" name="tagIds" th:value="${tagItem.id}">
+                    <span th:text="${tagItem.name}">тег</span>
+                  </label>
+                </div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Добавить</button>
+              </div>
+            </form>
+          </details>
+        </section>
+
+        <section class="panel tx-filters">
+          <div class="section-head">
+            <h2>Поиск транзакций</h2>
+            <p th:if="${pageData.totalElements > 0}"
+               th:text="'Показано ' + ${pageData.fromIndex()} + '–' + ${pageData.toIndex()} + ' из ' + ${pageData.totalElements}">Показано</p>
+            <p th:if="${pageData.totalElements == 0}">Ничего не найдено</p>
+          </div>
+          <form class="form" th:action="@{/transactions}" method="get">
             <div class="grid-2">
               <div class="field">
-                <label for="categoryId">Категория</label>
-                <select id="categoryId" name="categoryId" required>
-                  <option th:each="c : ${categories}" th:value="${c.id}"
+                <label for="q">Поиск по комментарию</label>
+                <input id="q" name="q" type="text" th:value="${pageData.q}" placeholder="кофе, зарплата…">
+              </div>
+              <div class="field">
+                <label for="sort">Сортировка</label>
+                <select id="sort" name="sort">
+                  <option value="DATE_DESC" th:selected="${pageData.sort.name() == 'DATE_DESC'}">Дата: новые сверху</option>
+                  <option value="DATE_ASC" th:selected="${pageData.sort.name() == 'DATE_ASC'}">Дата: старые сверху</option>
+                  <option value="AMOUNT_DESC" th:selected="${pageData.sort.name() == 'AMOUNT_DESC'}">Сумма: по убыванию</option>
+                  <option value="AMOUNT_ASC" th:selected="${pageData.sort.name() == 'AMOUNT_ASC'}">Сумма: по возрастанию</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="category">Категория</label>
+                <select id="category" name="category">
+                  <option value="" th:selected="${pageData.category == null}">Все категории</option>
+                  <option th:each="c : ${categories}"
+                          th:value="${c.name}"
+                          th:selected="${pageData.category != null and pageData.category.equalsIgnoreCase(c.name)}"
                           th:text="${c.name + ' · ' + (c.type.name() == 'INCOME' ? 'доход' : 'расход')}">Категория</option>
                 </select>
               </div>
               <div class="field">
-                <label for="amount">Сумма</label>
-                <input id="amount" name="amount" type="number" step="0.01" min="0.01" required>
+                <label for="tag">Тег</label>
+                <select id="tag" name="tag">
+                  <option value="" th:selected="${pageData.tag == null}">Все теги</option>
+                  <option th:each="tagItem : ${tags}"
+                          th:value="${tagItem.name}"
+                          th:selected="${pageData.tag != null and pageData.tag.equalsIgnoreCase(tagItem.name)}"
+                          th:text="${tagItem.name}">тег</option>
+                </select>
               </div>
               <div class="field">
-                <label for="operatedOn">Дата</label>
-                <input id="operatedOn" name="operatedOn" type="date" th:value="${today}" required>
+                <label for="type">Тип</label>
+                <select id="type" name="type">
+                  <option value="" th:selected="${pageData.type == null}">Все</option>
+                  <option value="INCOME" th:selected="${pageData.type == 'INCOME'}">Доход</option>
+                  <option value="EXPENSE" th:selected="${pageData.type == 'EXPENSE'}">Расход</option>
+                </select>
               </div>
               <div class="field">
-                <label for="comment">Комментарий</label>
-                <input id="comment" name="comment" type="text" maxlength="200">
+                <label for="size">На странице</label>
+                <select id="size" name="size">
+                  <option value="5" th:selected="${pageData.size == 5}">5</option>
+                  <option value="10" th:selected="${pageData.size == 10}">10</option>
+                  <option value="20" th:selected="${pageData.size == 20}">20</option>
+                  <option value="50" th:selected="${pageData.size == 50}">50</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="from">С даты</label>
+                <input id="from" name="from" type="date" th:value="${pageData.from}">
+              </div>
+              <div class="field">
+                <label for="to">По дату</label>
+                <input id="to" name="to" type="date" th:value="${pageData.to}">
               </div>
             </div>
-            <div class="field">
-              <label>Теги</label>
-              <div class="chip-set">
-                <label class="chip" th:each="tag : ${tags}">
-                  <input type="checkbox" name="tagIds" th:value="${tag.id}">
-                  <span th:text="${tag.name}">тег</span>
-                </label>
-              </div>
-            </div>
+            <input type="hidden" name="page" value="0">
             <div class="form-actions">
-              <button class="btn btn-primary" type="submit">Добавить</button>
-            </div>
-          </form>
-        </section>
-
-        <section class="panel" style="margin-bottom:1rem;">
-          <h2>Поиск</h2>
-          <form class="form" th:action="@{/transactions}" method="get">
-            <div class="grid-2">
-              <div class="field">
-                <label for="tag">По тегу</label>
-                <input id="tag" name="tag" type="text" th:value="${tagFilter}" placeholder="работа">
-              </div>
-              <div class="field">
-                <label for="category">По категории</label>
-                <input id="category" name="category" type="text" th:value="${categoryFilter}" placeholder="Продукты">
-              </div>
-            </div>
-            <div class="form-actions">
-              <button class="btn btn-primary" type="submit">Найти</button>
+              <button class="btn btn-primary" type="submit">Применить</button>
               <a class="btn btn-secondary" th:href="@{/transactions}">Сбросить</a>
             </div>
           </form>
         </section>
 
-        <section class="panel">
+        <section class="panel tx-list-panel">
           <div class="section-head">
             <h2>Список операций</h2>
           </div>
+
+          <div class="tx-table-head" th:if="${!#lists.isEmpty(transactions)}">
+            <span>Дата</span>
+            <span>Категория</span>
+            <span>Сумма</span>
+            <span>Комментарий и метки</span>
+          </div>
+
           <div class="tx-list" th:if="${!#lists.isEmpty(transactions)}">
-            <form class="tx-card" th:each="tx : ${transactions}" th:action="@{/transactions/{id}/update(id=${tx.id})}" method="post">
-              <div class="tx-grid">
-                <input type="date" name="operatedOn" th:value="${tx.operatedOn}" required>
-                <select name="categoryId">
-                  <option th:each="c : ${categories}" th:value="${c.id}" th:selected="${c.id == tx.category.id}"
-                          th:text="${c.name}">Категория</option>
-                </select>
-                <input type="number" name="amount" step="0.01" min="0.01" th:value="${tx.amount}" required
-                       th:classappend="${tx.category.type.name() == 'INCOME'} ? ' amount-income' : ' amount-expense'">
-                <input type="text" name="comment" th:value="${tx.comment}" placeholder="Комментарий">
-                <div class="tx-actions">
-                  <button class="btn btn-secondary" type="submit">Сохранить</button>
-                  <button class="btn btn-danger" type="submit" th:formaction="@{/transactions/{id}/delete(id=${tx.id})}">Удалить</button>
+            <article class="tx-row" th:each="tx : ${transactions}"
+                     th:classappend="${tx.category.type.name() == 'INCOME'} ? ' is-income' : ' is-expense'">
+              <div class="tx-row-main">
+                <div class="tx-date" th:text="${#temporals.format(tx.operatedOn, 'dd.MM.yyyy')}">01.01.2026</div>
+                <div class="tx-category">
+                  <strong th:text="${tx.category.name}">Категория</strong>
+                  <span th:text="${tx.category.type.name() == 'INCOME' ? 'доход' : 'расход'}">расход</span>
+                </div>
+                <div class="tx-amount"
+                     th:classappend="${tx.category.type.name() == 'INCOME'} ? ' amount-income' : ' amount-expense'"
+                     th:text="${(tx.category.type.name() == 'INCOME' ? '+' : '−') + #numbers.formatDecimal(tx.amount, 1, 'COMMA', 2, 'POINT') + ' ₽'}">
+                  −100,00 ₽
+                </div>
+                <div class="tx-meta">
+                  <p th:text="${tx.comment != null and !#strings.isEmpty(tx.comment)} ? ${tx.comment} : 'Без комментария'">Комментарий</p>
+                  <div class="chip-set" th:if="${!tx.tags.isEmpty()}">
+                    <span class="chip-view" th:each="tagItem : ${tx.tags}" th:text="${tagItem.name}">тег</span>
+                  </div>
                 </div>
               </div>
-              <div class="chip-set">
-                <label class="chip" th:each="tag : ${tags}">
-                  <input type="checkbox" name="tagIds" th:value="${tag.id}" th:checked="${tx.tags.contains(tag)}">
-                  <span th:text="${tag.name}">тег</span>
-                </label>
-              </div>
-            </form>
+
+              <details class="tx-edit">
+                <summary>Изменить</summary>
+                <form class="form" th:action="@{/transactions/{id}/update(id=${tx.id})}" method="post">
+                  <div class="tx-grid">
+                    <input type="date" name="operatedOn" th:value="${tx.operatedOn}" required>
+                    <select name="categoryId">
+                      <option th:each="c : ${categories}" th:value="${c.id}" th:selected="${c.id == tx.category.id}"
+                              th:text="${c.name}">Категория</option>
+                    </select>
+                    <input type="number" name="amount" step="0.01" min="0.01" th:value="${tx.amount}" required
+                           th:classappend="${tx.category.type.name() == 'INCOME'} ? ' amount-income' : ' amount-expense'">
+                    <input type="text" name="comment" th:value="${tx.comment}" placeholder="Комментарий">
+                  </div>
+                  <div class="chip-set">
+                    <label class="chip" th:each="tagItem : ${tags}">
+                      <input type="checkbox" name="tagIds" th:value="${tagItem.id}" th:checked="${tx.tags.contains(tagItem)}">
+                      <span th:text="${tagItem.name}">тег</span>
+                    </label>
+                  </div>
+                  <div class="tx-actions">
+                    <button class="btn btn-secondary" type="submit">Сохранить</button>
+                    <button class="btn btn-danger" type="submit" th:formaction="@{/transactions/{id}/delete(id=${tx.id})}">Удалить</button>
+                  </div>
+                </form>
+              </details>
+            </article>
           </div>
-          <div th:if="${#lists.isEmpty(transactions)}" class="empty-state">Пока нет операций</div>
+
+          <div th:if="${#lists.isEmpty(transactions)}" class="empty-state">По выбранным условиям операций нет</div>
+
+          <nav class="pager" th:if="${pageData.totalPages > 1}" aria-label="Страницы">
+            <a class="btn btn-secondary"
+               th:classappend="${!pageData.hasPrevious()} ? ' is-disabled'"
+               th:href="@{/transactions(q=${pageData.q},tag=${pageData.tag},category=${pageData.category},type=${pageData.type},from=${pageData.from},to=${pageData.to},sort=${pageData.sort},size=${pageData.size},page=${pageData.page - 1})}">Назад</a>
+            <span th:text="'Стр. ' + ${pageData.displayPage()} + ' из ' + ${pageData.totalPages}">Стр. 1</span>
+            <a class="btn btn-secondary"
+               th:classappend="${!pageData.hasNext()} ? ' is-disabled'"
+               th:href="@{/transactions(q=${pageData.q},tag=${pageData.tag},category=${pageData.category},type=${pageData.type},from=${pageData.from},to=${pageData.to},sort=${pageData.sort},size=${pageData.size},page=${pageData.page + 1})}">Вперёд</a>
+          </nav>
         </section>
       </div>
     </div>

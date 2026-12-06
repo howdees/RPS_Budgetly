@@ -48,19 +48,15 @@ public class DataInitializer implements CommandLineRunner {
         ensureUser("Анна Иванова", "anna@example.com", "user123", Set.of(Role.USER));
         ensureUser("Игорь Петров", "igor@example.com", "user123", Set.of(Role.USER));
 
-        List<Tag> tags = ensureTags();
-
         seedUserBudget(
                 userService.findByEmail("anna@example.com").orElseThrow(),
                 true,
-                TRANSACTIONS_PER_MAIN_USER,
-                tags
+                TRANSACTIONS_PER_MAIN_USER
         );
         seedUserBudget(
                 userService.findByEmail("igor@example.com").orElseThrow(),
                 false,
-                TRANSACTIONS_PER_MAIN_USER,
-                tags
+                TRANSACTIONS_PER_MAIN_USER
         );
 
         for (int i = 1; i <= EXTRA_USERS; i++) {
@@ -69,14 +65,12 @@ public class DataInitializer implements CommandLineRunner {
             seedUserBudget(
                     userService.findByEmail(email).orElseThrow(),
                     false,
-                    TRANSACTIONS_PER_EXTRA_USER,
-                    tags
+                    TRANSACTIONS_PER_EXTRA_USER
             );
         }
 
         System.out.println("[DataInitializer] users≈" + countUsers()
-                + ", transactions=" + transactionRepository.count()
-                + ", tags=" + budgetService.listTags().size());
+                + ", transactions=" + transactionRepository.count());
     }
 
     private void ensureUser(String name, String email, String password, Set<Role> roles) {
@@ -85,7 +79,7 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
-    private List<Tag> ensureTags() {
+    private List<Tag> ensureTags(AppUser user) {
         String[] names = {
                 "работа", "дом", "срочно", "отдых", "здоровье",
                 "учеба", "подарки", "спорт", "подписки", "путешествия",
@@ -93,12 +87,13 @@ public class DataInitializer implements CommandLineRunner {
         };
         List<Tag> tags = new ArrayList<>();
         for (String name : names) {
-            tags.add(ensureTag(name));
+            tags.add(ensureTag(user, name));
         }
         return tags;
     }
 
-    private void seedUserBudget(AppUser user, boolean primary, int targetTransactions, List<Tag> tags) {
+    private void seedUserBudget(AppUser user, boolean primary, int targetTransactions) {
+        List<Tag> tags = ensureTags(user);
         if (budgetService.findProfile(user).isEmpty()) {
             budgetService.createProfile(
                     user,
@@ -213,11 +208,11 @@ public class DataInitializer implements CommandLineRunner {
         return month.withDayOfMonth(Math.min(dayOfMonth, month.lengthOfMonth()));
     }
 
-    private Tag ensureTag(String name) {
-        return budgetService.listTags().stream()
+    private Tag ensureTag(AppUser user, String name) {
+        return budgetService.listTags(user).stream()
                 .filter(tag -> tag.getName().equalsIgnoreCase(name))
                 .findFirst()
-                .orElseGet(() -> budgetService.createTag(name));
+                .orElseGet(() -> budgetService.createTag(user, name));
     }
 
     private long countUsers() {

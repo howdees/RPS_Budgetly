@@ -17,10 +17,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import ru.budgetly.budget.AnalyticsService;
-import ru.budgetly.budget.BudgetProfile;
 import ru.budgetly.budget.BudgetService;
 import ru.budgetly.budget.CategoryType;
-import ru.budgetly.budget.MoneyTransaction;
+import ru.budgetly.budget.TransactionSort;
 import ru.budgetly.user.AppUser;
 import ru.budgetly.user.UserService;
 
@@ -98,15 +97,17 @@ public class BudgetController {
     }
 
     @GetMapping("/tags")
-    public String tags(Model model) {
-        model.addAttribute("tags", budgetService.listTags());
+    public String tags(@AuthenticationPrincipal UserDetails principal, Model model) {
+        model.addAttribute("tags", budgetService.listTags(currentUser(principal)));
         return "tags";
     }
 
     @PostMapping("/tags")
-    public String createTag(@RequestParam String name, RedirectAttributes redirectAttributes) {
+    public String createTag(@AuthenticationPrincipal UserDetails principal,
+                            @RequestParam String name,
+                            RedirectAttributes redirectAttributes) {
         try {
-            budgetService.createTag(name);
+            budgetService.createTag(currentUser(principal), name);
             redirectAttributes.addFlashAttribute("message", "Тег добавлен");
         } catch (RuntimeException ex) {
             redirectAttributes.addFlashAttribute("error", ex.getMessage());
@@ -115,9 +116,12 @@ public class BudgetController {
     }
 
     @PostMapping("/tags/{id}/update")
-    public String updateTag(@PathVariable Long id, @RequestParam String name, RedirectAttributes redirectAttributes) {
+    public String updateTag(@AuthenticationPrincipal UserDetails principal,
+                            @PathVariable Long id,
+                            @RequestParam String name,
+                            RedirectAttributes redirectAttributes) {
         try {
-            budgetService.updateTag(id, name);
+            budgetService.updateTag(currentUser(principal), id, name);
             redirectAttributes.addFlashAttribute("message", "Тег обновлён");
         } catch (RuntimeException ex) {
             redirectAttributes.addFlashAttribute("error", ex.getMessage());
@@ -126,9 +130,11 @@ public class BudgetController {
     }
 
     @PostMapping("/tags/{id}/delete")
-    public String deleteTag(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+    public String deleteTag(@AuthenticationPrincipal UserDetails principal,
+                            @PathVariable Long id,
+                            RedirectAttributes redirectAttributes) {
         try {
-            budgetService.deleteTag(id);
+            budgetService.deleteTag(currentUser(principal), id);
             redirectAttributes.addFlashAttribute("message", "Тег удалён");
         } catch (RuntimeException ex) {
             redirectAttributes.addFlashAttribute("error", ex.getMessage());
@@ -138,27 +144,23 @@ public class BudgetController {
 
     @GetMapping("/transactions")
     public String transactions(@AuthenticationPrincipal UserDetails principal,
+                               @RequestParam(required = false) String q,
                                @RequestParam(required = false) String tag,
                                @RequestParam(required = false) String category,
+                               @RequestParam(required = false) String type,
+                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                               @RequestParam(defaultValue = "DATE_DESC") String sort,
+                               @RequestParam(defaultValue = "0") int page,
+                               @RequestParam(defaultValue = "10") int size,
                                Model model) {
         AppUser user = currentUser(principal);
-        List<MoneyTransaction> items;
-        String mode = "all";
-        if (tag != null && !tag.isBlank()) {
-            items = budgetService.findTransactionsByTagJpql(user, tag);
-            mode = "jpql";
-        } else if (category != null && !category.isBlank()) {
-            items = budgetService.findTransactionsByCategoryCriteria(user, category);
-            mode = "criteria";
-        } else {
-            items = budgetService.listTransactions(user);
-        }
-        model.addAttribute("transactions", items);
+        var result = budgetService.searchTransactions(user, q, tag, category, type, from, to, sort, page, size);
+        model.addAttribute("pageData", result);
+        model.addAttribute("transactions", result.content());
         model.addAttribute("categories", budgetService.listCategories(user));
-        model.addAttribute("tags", budgetService.listTags());
-        model.addAttribute("tagFilter", tag);
-        model.addAttribute("categoryFilter", category);
-        model.addAttribute("queryMode", mode);
+        model.addAttribute("tags", budgetService.listTags(user));
+        model.addAttribute("sortOptions", TransactionSort.values());
         model.addAttribute("today", LocalDate.now());
         return "transactions";
     }

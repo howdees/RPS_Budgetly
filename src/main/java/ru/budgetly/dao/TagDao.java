@@ -4,25 +4,15 @@ import java.util.List;
 import java.util.Optional;
 
 import ru.budgetly.budget.Tag;
+import ru.budgetly.user.AppUser;
 
-/**
- * Доступ к меткам операций. Метки общие для системы.
- */
 public interface TagDao {
 
-    /**
-     * Все метки по имени по возрастанию.
-     */
-    List<Tag> findAllByOrderByNameAsc();
+    List<Tag> findByOwnerOrderByNameAsc(AppUser owner);
 
-    /**
-     * @param name имя метки без учёта регистра
-     */
-    Optional<Tag> findByNameIgnoreCase(String name);
+    Optional<Tag> findByIdAndOwner(Long id, AppUser owner);
 
-    /**
-     * @param name имя метки без учёта регистра
-     * @return true, если метка с таким именем уже есть
-     */
-    boolean existsByNameIgnoreCase(String name);
+    Optional<Tag> findByOwnerAndNameIgnoreCase(AppUser owner, String name);
+
+    boolean existsByOwnerAndNameIgnoreCase(AppUser owner, String name);
 }

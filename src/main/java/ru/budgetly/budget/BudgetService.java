@@ -93,25 +93,25 @@ public class BudgetService {
     }
 
     @Transactional(readOnly = true)
-    public List<Tag> listTags() {
-        return tagRepository.findAllByOrderByNameAsc();
+    public List<Tag> listTags(AppUser user) {
+        return tagRepository.findByOwnerOrderByNameAsc(user);
     }
 
     @Transactional
-    public Tag createTag(String name) {
+    public Tag createTag(AppUser user, String name) {
         String normalized = name.trim();
-        if (tagRepository.existsByNameIgnoreCase(normalized)) {
+        if (tagRepository.existsByOwnerAndNameIgnoreCase(user, normalized)) {
             throw new IllegalArgumentException("Такой тег уже есть");
         }
-        return tagRepository.save(new Tag(normalized));
+        return tagRepository.save(new Tag(normalized, user));
     }
 
     @Transactional
-    public Tag updateTag(Long id, String name) {
-        Tag tag = tagRepository.findById(id)
+    public Tag updateTag(AppUser user, Long id, String name) {
+        Tag tag = tagRepository.findByIdAndOwner(id, user)
                 .orElseThrow(() -> new IllegalArgumentException("Тег не найден"));
         String normalized = name.trim();
-        tagRepository.findByNameIgnoreCase(normalized)
+        tagRepository.findByOwnerAndNameIgnoreCase(user, normalized)
                 .filter(existing -> !existing.getId().equals(id))
                 .ifPresent(existing -> {
                     throw new IllegalArgumentException("Такой тег уже есть");
@@ -121,8 +121,8 @@ public class BudgetService {
     }
 
     @Transactional
-    public void deleteTag(Long id) {
-        Tag tag = tagRepository.findById(id)
+    public void deleteTag(AppUser user, Long id) {
+        Tag tag = tagRepository.findByIdAndOwner(id, user)
                 .orElseThrow(() -> new IllegalArgumentException("Тег не найден"));
         for (MoneyTransaction tx : List.copyOf(tag.getTransactions())) {
             tx.getTags().remove(tag);
@@ -137,7 +137,11 @@ public class BudgetService {
 
     @Transactional(readOnly = true)
     public List<MoneyTransaction> findTransactionsByTagJpql(AppUser user, String tagName) {
-        return transactionRepository.findByOwnerAndTagNameJpql(user, tagName);
+        List<Long> ids = transactionRepository.findIdsByOwnerAndTagNameJpql(user, tagName);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return transactionRepository.findByIdsWithDetails(ids);
     }
 
     @Transactional(readOnly = true)
@@ -145,19 +149,46 @@ public class BudgetService {
         return transactionQueryService.findByOwnerAndCategoryNameCriteria(user, categoryName);
     }
 
+    @Transactional(readOnly = true)
+    public TransactionPage searchTransactions(AppUser user,
+                                              String q,
+                                              String tag,
+                                              String category,
+                                              String type,
+                                              LocalDate from,
+                                              LocalDate to,
+                                              String sort,
+                                              int page,
+                                              int size) {
+        return transactionQueryService.search(
+                user,
+                q,
+                tag,
+                category,
+                type,
+                from,
+                to,
+                TransactionSort.from(sort),
+                page,
+                size
+        );
+    }
+
     @Transactional
     public MoneyTransaction createTransaction(AppUser user, Long categoryId, BigDecimal amount,
                                               LocalDate operatedOn, String comment, List<Long> tagIds) {
+        requirePositiveAmount(amount);
         Category category = categoryRepository.findByIdAndOwner(categoryId, user)
                 .orElseThrow(() -> new IllegalArgumentException("Категория не найдена"));
         MoneyTransaction tx = new MoneyTransaction(amount, operatedOn, blankToNull(comment), category, user);
-        tx.setTags(resolveTags(tagIds));
+        tx.setTags(resolveTags(user, tagIds));
         return transactionRepository.save(tx);
     }
 
     @Transactional
     public MoneyTransaction updateTransaction(AppUser user, Long id, Long categoryId, BigDecimal amount,
                                               LocalDate operatedOn, String comment, List<Long> tagIds) {
+        requirePositiveAmount(amount);
         MoneyTransaction tx = transactionRepository.findByIdAndOwner(id, user)
                 .orElseThrow(() -> new IllegalArgumentException("Операция не найдена"));
         Category category = categoryRepository.findByIdAndOwner(categoryId, user)
@@ -166,7 +197,7 @@ public class BudgetService {
         tx.setAmount(amount);
         tx.setOperatedOn(operatedOn);
         tx.setComment(blankToNull(comment));
-        tx.setTags(resolveTags(tagIds));
+        tx.setTags(resolveTags(user, tagIds));
         return transactionRepository.save(tx);
     }
 
@@ -198,15 +229,23 @@ public class BudgetService {
             categoryRepository.delete(category);
         }
         profileRepository.findByUser(user).ifPresent(profileRepository::delete);
+        tagRepository.deleteAll(tagRepository.findByOwnerOrderByNameAsc(user));
     }
 
-    private Set<Tag> resolveTags(List<Long> tagIds) {
+    private void requirePositiveAmount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Сумма должна быть больше нуля");
+        }
+    }
+
+    private Set<Tag> resolveTags(AppUser user, List<Long> tagIds) {
         Set<Tag> tags = new HashSet<>();
         if (tagIds == null) {
             return tags;
         }
         for (Long tagId : tagIds) {
-            tagRepository.findById(tagId).ifPresent(tags::add);
+            tags.add(tagRepository.findByIdAndOwner(tagId, user)
+                    .orElseThrow(() -> new IllegalArgumentException("Тег не найден")));
         }
         return tags;
     }

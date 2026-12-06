@@ -9,19 +9,30 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import ru.budgetly.user.AppUser;
 
 @Entity
-@Table(name = "tags")
+@Table(
+        name = "tags",
+        uniqueConstraints = @UniqueConstraint(name = "uq_tags_user_name", columnNames = {"user_id", "name"})
+)
 public class Tag {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 40)
+    @Column(nullable = false, length = 40)
     private String name;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private AppUser owner;
 
     // Обратная сторона N:M — LAZY, иначе EAGER с двух сторон даёт циклическую подгрузку.
     // Жадная загрузка тегов идёт с владеющей стороны MoneyTransaction.tags (EAGER).
@@ -31,8 +42,9 @@ public class Tag {
     protected Tag() {
     }
 
-    public Tag(String name) {
+    public Tag(String name, AppUser owner) {
         this.name = name;
+        this.owner = owner;
     }
 
     public Long getId() {
@@ -45,6 +57,10 @@ public class Tag {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public AppUser getOwner() {
+        return owner;
     }
 
     public Set<MoneyTransaction> getTransactions() {
